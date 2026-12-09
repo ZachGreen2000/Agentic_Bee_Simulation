@@ -1,4 +1,5 @@
 import random
+import time
 
 ##################################
 # Simulation Objects
@@ -13,6 +14,9 @@ class Bee:
         self.motivation = random.random()
         self.active = False
         self.food_collected = 0
+
+    def set_target(self, food_patch):
+        self.target = food_patch
 
 # for creating the colony
 class Colony:
@@ -39,7 +43,7 @@ class Environment:
         self.num_colonies = num_colonies
         self.num_food_patches = num_food_patches
         self.colonies = [Colony(n_bees=100, x=random.randint(0, 100), y=random.randint(0, 100)) for _ in range(num_colonies)]
-        self.food_patches = [Food(patch_id=i, x=random.randint(0, 100), y=random.randint(0, 100), quantity=random.randint(10, 100)) for _ in range(num_food_patches)]
+        self.food_patches = [Food(patch_id=i, x=random.randint(0, 100), y=random.randint(0, 100), quantity=random.randint(10, 100)) for i in range(num_food_patches)]
 
         self.time = 0
 
@@ -93,7 +97,7 @@ def reactivate_bee(bee):
         bee.motivation += 0.1 # bring the bee closer to the threshold for motivation for next social interaction
         return bee.active == False
 
-def choose_food_source(bee, environment):
+def choose_food_source(bee):
     if bee.active == True and random.random() < prob_use_private_info:
         bee_target = [x for x in bee.memory.values() if x[0][2] == 1] # Select only the food sources that are being taught by other bees
         return bee_target
@@ -112,7 +116,7 @@ def forage(bee, food_patch):
             return True
         return False
 
-def leave_hive(bee, environment):
+def leave_hive(bee):
     if bee.active == True and random.random() < prob_leave_hive:
         return True
         
@@ -120,17 +124,33 @@ def leave_hive(bee, environment):
 def update_environment(environment):
     environment.update()
 
+
 ##################################    
 # Simulation
 ##################################
 # variables to control simulation runtime
 playing = False
 frames = 20
+frame_duration = 1 / frames
 playtime = 1000
 
 ## Simulation Loop
 while playing:
-    env = Environment(food_active_time=environment_stability, num_colonies=1, num_food_patches=3)
-    if env.time < playtime:
-        for frame in frames:
-            pass
+    env = Environment(food_active_time=environment_stability, num_colonies=1, num_food_patches=3) # initialise environment
+    for bee in range(len(env.colonies[0].bees)):
+        if bee.experience == True:
+            food_memory = random.choice(env.food_patches)
+            # assign random food patch to the memory of experienced bees
+            bee.memory = {food_memory.patch_id: (food_memory.x, food_memory.y, 1)} 
+    if env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
+        
+        frame_start_time = time.perf_counter() # record the start time of the frame
+
+        for bee in range(len(env.colonies[0].bees)):
+            current_bee = env.colonies[0].bees[bee]
+        update_environment(env) # update the environment at each time step
+
+        elapsed_time = time.perf_counter() - frame_start_time # calculate the elapsed time for the frame
+        sleep_time = frame_duration - elapsed_time # calculate the remaining time
+        if sleep_time > 0:
+            time.sleep(sleep_time)
