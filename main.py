@@ -248,7 +248,7 @@ while playing:
         # forage for food from the target food patch for each bee in the colony based on their active status and probability of foraging and proximity to food patch
         for bee in range(len(env.colonies[0].bees)):
             current_bee = env.colonies[0].bees[bee]
-            if current_bee.active == True and current_bee.target != bee.colony_location: # Check if the bee is active and has a target food patch
+            if current_bee.active == True and current_bee.target != current_bee.colony_location: # Check if the bee is active and has a target food patch
                 for food_patch in env.food_patches:
                     if food_patch.active and ((current_bee.current_location[0] - food_patch.x)**2 +(current_bee.current_location[1] - food_patch.y)**2) <= 0.5**2: # Check if the bee is within 0.5 units of the target food patch
                         forage(current_bee, food_patch) # update the bee's food collected count and the food patch's quantity based on the bee's foraging behavior
@@ -267,12 +267,42 @@ while playing:
         ####################
 
         #####################            
-        # simulate movement in the environment for each bee in the colony
+        # simulate gradual movement in the environment for each bee in the colony
+
+        movement_speed = 0.5  # distance a bee travels per frame
+
         for bee in range(len(env.colonies[0].bees)):
             current_bee = env.colonies[0].bees[bee]
-            if current_bee.active == True : # Check if the bee is active and has a target food patch
-                step_to_move = (current_bee.target[0] - current_bee.current_location[0], current_bee.target[1] - current_bee.current_location[1])
-                current_bee.update_location((current_bee.current_location[0] + step_to_move[0],current_bee.current_location[1] + step_to_move[1])) # update the bee's current location based on the step to move towards the target food patch
+
+            if current_bee.active == True:
+
+                # Calculate the distance between the bee and its target
+                dx = current_bee.target[0] - current_bee.current_location[0]
+                dy = current_bee.target[1] - current_bee.current_location[1]
+
+                distance = (dx**2 + dy**2)**0.5
+
+                # Move the bee towards its target
+                if distance > movement_speed:
+                    step_x = (dx / distance) * movement_speed
+                    step_y = (dy / distance) * movement_speed
+
+                    current_bee.update_location((
+                        current_bee.current_location[0] + step_x,
+                        current_bee.current_location[1] + step_y
+                    ))
+
+                else:
+                    # Move directly to target if it is within one movement step
+                    current_bee.update_location(current_bee.target)
+
+                # Check whether the bee has reached its target
+                if current_bee.current_location == current_bee.target:
+
+                    if current_bee.state == "returning":
+                        current_bee.active = False
+                        current_bee.set_state("idle")
+
         #####################
 
         update_environment(env) # update the environment at each time step
