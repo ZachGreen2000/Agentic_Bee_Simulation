@@ -141,23 +141,25 @@ playing = False
 frames = 20
 frame_duration = 1 / frames
 playtime = 1000
+first_run = True
 
 ## Simulation Loop
 while playing:
     #####################
-    env = Environment(food_active_time=environment_stability, num_colonies=1, num_food_patches=3) # initialise environment
-    for bee in range(len(env.colonies[0].bees)):
-        if bee.experience == True:
-            food_memory = random.choice(env.food_patches)
-            # assign random food patch to the memory of experienced bees
-            bee.memory = {food_memory.patch_id: (food_memory.x, food_memory.y, 1)} 
+    if first_run == True:
+        env = Environment(food_active_time=environment_stability, num_colonies=1, num_food_patches=3) # initialise environment
+        for bee in range(len(env.colonies[0].bees)):
+            if bee.experience == True:
+                food_memory = random.choice(env.food_patches)
+                # assign random food patch to the memory of experienced bees
+                bee.memory = {food_memory.patch_id: (food_memory.x, food_memory.y, 1)} 
     #####################
 
     if env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
         
         frame_start_time = time.perf_counter() # record the start time of the frame
 
-        # order of operations in the simulation loop
+        # order of operations in the simulation loop, all of these steps happen every frame of the simulation loop
         # choose food
         # leave hive
         # forage
@@ -222,3 +224,6 @@ while playing:
         sleep_time = frame_duration - elapsed_time # calculate the remaining time
         if sleep_time > 0:
             time.sleep(sleep_time)
+    else:
+        playing = False
+    first_run = False
