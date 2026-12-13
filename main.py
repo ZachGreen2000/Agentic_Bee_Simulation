@@ -2,6 +2,7 @@ import random
 import time
 import plotting
 import matplotlib.pyplot as plt
+import numpy as np
 
 ##################################
 # Simulation Objects
@@ -23,7 +24,7 @@ class Bee:
         self.foraging_time = 5
         self.dance_time = 5
         self.forage_counter = 0
-        self.recent_food_patch = None
+        self.recent_food_patch = (0, 0) # for storing the most recent food patch to then pass onto other bees
 
     def set_target(self, food_patch):
         self.target = food_patch
@@ -117,7 +118,7 @@ def perform_dance(bee, food_patch):
     if bee.current_location != bee.colony_location:
         return
     if bee.food_collected > 0 and random.random() < prob_dance:
-        bee.memory[food_patch.patch_id] = (food_patch.x, food_patch.y, 1) # 1 indicates that the bee is teaching this food source to other bees in the colony as it has been found by them.
+        bee.memory["found"] = (food_patch.x, food_patch.y) # 1 indicates that the bee is teaching this food source to other bees in the colony as it has been found by them.
         bee.experience = True
         bee.set_state("teaching") # set the state of the bee to teaching
 
@@ -127,7 +128,7 @@ def follow_dance(bee, dancing_bee):
     if random.random() < prob_follow_dance:
         if bee.active == False and random.random() < prob_recieve_location:
             current_bee = reactivate_bee(bee)
-            current_bee.memory.update({patch_id: (location[0], location[1], 0)for patch_id, location in dancing_bee.items()}) # 0 indicates that the bee is learning about this food source from another bee in the colony as it has not been found by them.
+            current_bee.memory.update({"Learnt": (dancing_bee.recent_food_patch[0], dancing_bee.recent_food_patch[1])}) # Update the bees memory to show they have learnt the new food patch
             current_bee.set_state("learning") # set the state of the bee to learning
             return 
     return None
@@ -192,14 +193,38 @@ frame_duration = 1 / frames
 playtime = 1000
 first_run = True
 
+# variables to control environment stability
+food_active_min = 5
+food_active_max = 20
+
+food_down_min = 5
+food_down_Max = 10
+
+food_patch_amount = 10
+
 # setup for plotting
 fig, ax = plt.subplots()
+
+# Matricies of weights for each behaviour based on the bees current state
+# order of functions
+# [ [dance, follow, reactivate], [choose_food, forage, leave_hive], [return_home, stop_foraging, idle] ]
+bee_foraging = np.array([0, 0, 0],[0, 0, 0],[0.5, 0.5, 0])
+
+bee_teaching = np.array([0.2, 0.3, 0.1],[0.9, 0, 0.4],[0, 0, 0.8])
+
+bee_learning = np.array([0, 0.2, 0.1],[0.9, 0, 0.4],[0, 0, 0.2])
+
+bee_idle = np.array([0.1, 0.1, 0.8],[0.1, 0, 0.1],[0, 0, 0])
+
+bee_travelling = np.array([0, 0, 0],[0, 0.9, 0],[0.2, 0, 0])
+
+bee_returning = np.array([0.8, 0.4, 0],[0, 0, 0],[0, 0, 0.6])
 
 ## Simulation Loop
 while playing:
     #####################
     if first_run == True:
-        env = Environment(food_active_time=random.randint(5, 20), food_down_time=random.randint(5, 10), num_colonies=1, num_food_patches=3) # initialise environment
+        env = Environment(food_active_time=random.randint(food_active_min, food_active_max), food_down_time=random.randint(food_down_min, food_down_Max), num_colonies=1, num_food_patches=food_patch_amount) # initialise environment
         for bee in env.colonies[0].bees:
             if bee.experience == True:
                 food_memory = random.choice(env.food_patches)
