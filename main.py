@@ -101,16 +101,15 @@ class Environment:
 #############################
 # Probabilities
 #############################
+# Adjust these to affect behaviours. Changing them may allow to bring results closer to real empiricle investigations
+
 prob_dance = 0.8
 prob_follow_dance = 0.6
 prob_recieve_location = 0.7
 prob_forage = 0.9
-prob_leave_hive = 0.5
+prob_leave_hive = 0.6
 prob_use_private_info = 0.7
 prob_use_social_info = 0.3
-
-# additive variables
-bee_motivation_threshold = 0.5
 
 ##############################
 # Behaviour Functions
@@ -208,6 +207,12 @@ behaviours = (perform_dance, follow_dance, reactivate_bee, choose_food_source, f
 ##################################    
 # Simulation
 ##################################
+##################################
+# Change these variables to adjust environment stability to investigate how this affects bees using private verses social information for food sources
+
+# Variable to set simulation to observable or skip to results
+Observe_simulation = False
+
 # variables to control simulation runtime
 playing = False
 frames = 20
@@ -223,6 +228,12 @@ food_down_min = 5
 food_down_Max = 10
 
 food_patch_amount = 10
+
+# variables for bees
+bee_motivation_threshold = 0.5
+num_colonies = 1
+
+#########################################
 
 # setup for plotting
 fig, ax = plt.subplots()
@@ -246,7 +257,7 @@ bee_returning = np.array([0.8, 0.4, 0],[0, 0, 0],[0, 0, 0.6]) # bee is returning
 while playing:
     #####################
     if first_run == True:
-        env = Environment(food_active_time=random.randint(food_active_min, food_active_max), food_down_time=random.randint(food_down_min, food_down_Max), num_colonies=1, num_food_patches=food_patch_amount) # initialise environment
+        env = Environment(food_active_time=random.randint(food_active_min, food_active_max), food_down_time=random.randint(food_down_min, food_down_Max), num_colonies=num_colonies, num_food_patches=food_patch_amount) # initialise environment
         for bee in env.colonies[0].bees:
             if bee.experience == True:
                 food_memory = random.choice(env.food_patches)
@@ -260,7 +271,7 @@ while playing:
     #####################
 
     if env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
-        
+        if Observe_simulation: frames = 1 # change frames so that simulation runs instantly
         frame_start_time = time.perf_counter() # record the start time of the frame
 
         #####################
@@ -272,42 +283,42 @@ while playing:
                     for i, row in enumerate(bee_idle):
                         for j, probability in enumerate(bee_idle):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
                 case "teaching":
                     random_number = random.random()
                     for i, row in enumerate(bee_teaching):
                         for j, probability in enumerate(bee_teaching):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
                 case "learning":
                     random_number = random.random()
                     for i, row in enumerate(bee_learning):
                         for j, probability in enumerate(bee_learning):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
                 case "foraging":
                     random_number = random.random()
                     for i, row in enumerate(bee_foraging):
                         for j, probability in enumerate(bee_foraging):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
                 case "travelling":
                     random_number = random.random()
                     for i, row in enumerate(bee_travelling):
                         for j, probability in enumerate(bee_travelling):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
                 case "returning":
                     random_number = random.random()
                     for i, row in enumerate(bee_returning):
                         for j, probability in enumerate(bee_returning):
                             if random_number < probability:
-                                behaviours[i](bee)
+                                behaviours[i](bee, env)
                                 break
 
         #####################
