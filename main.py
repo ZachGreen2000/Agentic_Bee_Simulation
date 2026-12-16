@@ -9,18 +9,18 @@ import numpy as np
 ##################################
 # for initialising each bee
 class Bee:
-    def __init__(self, experienced = False, colony_location = (0, 0)):
+    def __init__(self, experienced = False, colony_location = (0, 0), bee_active = False):
         self.experience = experienced
         self.colony_location = colony_location
         # memory is a dictionary that stores the coordinates of food patches that the bee has learned about through dances performed by other bees. 
         # The keys of the dictionary are the patch IDs, and the values are tuples containing the x and y coordinates of the food patch.
         self.memory = {}
         self.motivation = random.random()
-        self.active = False
+        self.active = bee_active
         self.food_collected = 0
         self.target = (0, 0)
         self.current_location = colony_location
-        self.state = "idle"
+        self.state = "idle" 
         self.dance_time = 5
         self.recent_food_patch = (0, 0, 0) # for storing the most recent food patch to then pass onto other bees
         self.bee_discouragement = 0
@@ -34,20 +34,17 @@ class Bee:
     def set_state(self, new_state):
         self.state = new_state
 
-    def update_forage_counter(self, x):
-        self.forage_counter += x
-
     def update_foraged_patch(self, food_patch):
         self.recent_food_patch = (food_patch.patch_id, food_patch.x, food_patch.y)
-        self.memory[food_patch.id] = (food_patch.x, food_patch.y, "found") # found indicates that the bee is teaching this food source to other bees in the colony as it has been found by them.
+        self.memory[food_patch.patch_id] = (food_patch.x, food_patch.y, "found") # found indicates that the bee is teaching this food source to other bees in the colony as it has been found by them.
 
     def discourage(self, x):
         self.bee_discouragement -= x
 
 # for creating the colony
 class Colony:
-    def __init__(self, n_bees, x, y, experienced_proportion = 0.7):
-        self.bees = [Bee(experienced=(random.random()< experienced_proportion), colony_location=(x, y)) for _ in range(n_bees)]
+    def __init__(self, n_bees, x, y, experienced_proportion = 0.7, active_bee_proportion = 0.7):
+        self.bees = [Bee(experienced=(random.random()< experienced_proportion), colony_location=(x, y), bee_active=(random.random()< active_bee_proportion)) for _ in range(n_bees)]
         self.total_food = 0
         self.x = x
         self.y = y
@@ -128,15 +125,14 @@ def perform_dance(bee, env):
 # The bee retrieves the coordinates of the food patch from the memory of the dancing bee and uses that information to navigate to the food source.
 def follow_dance(bee, env):
     if random.random() < prob_follow_dance:
-        for bee in env.colonies[0].bees:
-            dancing_bees = [b for b in bee if bee.state == "teaching"]
-            dancing_bee = random.choice(dancing_bees) if dancing_bees else False
+        dancing_bees = [b for b in env.colonies[0].bees if b.state == "teaching"]
+        dancing_bee = random.choice(dancing_bees) if dancing_bees else False
         if bee.active == False and random.random() < prob_recieve_location and dancing_bee != False:
-            current_bee = reactivate_bee(bee)
+            current_bee = reactivate_bee(bee, env)
             current_bee.memory.update({dancing_bee.recent_food_patch[0]: (dancing_bee.recent_food_patch[1], dancing_bee.recent_food_patch[2], "learnt")}) # Update the bees memory to show they have learnt the new food patch
             current_bee.set_state("learning") # set the state of the bee to learning
         else:
-            reactivate_bee(bee)
+            reactivate_bee(bee, env)
 
 # active bee that has previously foraged and collected food from a specific patch can reactivate its motivation to forage again by increasing its motivation level. 
 # The reactivation is based on the bee's previous motivation level, with an additional boost of 0.5 added to it.
@@ -149,7 +145,7 @@ def reactivate_bee(bee, env):
     return bee
 
 def choose_food_source(bee, env):
-    actual_private_prob = prob_use_private_info - bee.discouragement # this takes into account the bees experience finding non-blooming food sources from its own private information
+    actual_private_prob = prob_use_private_info - bee.bee_discouragement # this takes into account the bees experience finding non-blooming food sources from its own private information
     if bee.active == True and random.random() < actual_private_prob:
         bee_targets = [x for x in bee.memory.values() if x[2] == "found"] # Select only the food sources that are being taught by other bees
         if bee_targets:
@@ -165,14 +161,16 @@ def choose_food_source(bee, env):
 # If both conditions are met, the bee collects one unit of food from the patch, reducing the quantity of food in the patch by one and increasing the bee's food collected count by one. 
 # If the food patch has no remaining quantity, the function returns False, indicating that the bee was unable to forage from that patch.
 def forage(bee, env):
-    food_patch = [patch for patch in env.food_patches if (patch.x, patch.y) == bee.target]
+    food_patches = [patch for patch in env.food_patches if (patch.x, patch.y) == bee.target]
+    if not food_patches: return
+    food_patch = food_patches[0]
     if bee.active and food_patch.active and random.random() < prob_forage:
         if food_patch.quantity > 0:
             food_patch.quantity -= 1
             bee.food_collected += 1
             bee.set_state("foraging") # set the state of the bee to foraging
             bee.update_foraged_patch(food_patch) # update the bee's recent food patch to the current food patch it is foraging from
-    elif food_patch.active == False and bee.recent_food_patch[0] != food_patch.id:
+    elif food_patch.active == False and bee.recent_food_patch[0] != food_patch.patch_id:
         bee.discourage(0.1) # discourages the bee if it found the food patch was no longer viable when using its own private information
 
 # this function has the bee leave the hive based on a probability to then go and forage food
@@ -211,10 +209,10 @@ behaviours = (perform_dance, follow_dance, reactivate_bee, choose_food_source, f
 # Change these variables to adjust environment stability to investigate how this affects bees using private verses social information for food sources
 
 # Variable to set simulation to observable or skip to results
-Observe_simulation = False
+Observe_simulation = True
 
 # variables to control simulation runtime
-playing = False
+playing = True
 frames = 20
 frame_duration = 1 / frames
 playtime = 1000
@@ -241,17 +239,17 @@ fig, ax = plt.subplots()
 # Matricies of weights for each behaviour based on the bees current state
 # order of functions
 # [ [dance, follow, reactivate], [choose_food, forage, leave_hive], [return_home, stop_foraging, idle] ]
-bee_foraging = np.array([0, 0, 0],[0, 0, 0],[0.5, 0.5, 0]) # bee is foraging at food source
+bee_foraging = np.array([[0, 0, 0],[0, 0, 0],[0.5, 0.5, 0]]) # bee is foraging at food source
 
-bee_teaching = np.array([0.2, 0.3, 0.1],[0.9, 0, 0.4],[0, 0, 0.8]) # bee is waggle dancing
+bee_teaching = np.array([[0.2, 0.3, 0.1],[0.9, 0, 0.4],[0, 0, 0.8]]) # bee is waggle dancing
 
-bee_learning = np.array([0, 0.2, 0.1],[0.9, 0, 0.4],[0, 0, 0.2]) # bee is following waggle dance
+bee_learning = np.array([[0, 0.8, 0.1],[0.9, 0, 0.4],[0, 0, 0.2]]) # bee is following waggle dance
 
-bee_idle = np.array([0.1, 0.1, 0.8],[0.1, 0, 0.1],[0, 0, 0]) # bee is not active. In hive not engaged in food sourcing
+bee_idle = np.array([[0.1, 0.2, 0.8],[0.1, 0, 0.1],[0, 0, 0]]) # bee is not active. In hive not engaged in food sourcing
 
-bee_travelling = np.array([0, 0, 0],[0, 0.9, 0],[0.2, 0, 0]) # bee is on way to chosen food source
+bee_travelling = np.array([[0, 0, 0],[0, 0.9, 0],[0.2, 0, 0]]) # bee is on way to chosen food source
 
-bee_returning = np.array([0.8, 0.4, 0],[0, 0, 0],[0, 0, 0.6]) # bee is returning from food source 
+bee_returning = np.array([[0.8, 0.4, 0],[0, 0, 0],[0, 0, 0.6]]) # bee is returning from food source 
 
 ## Simulation Loop
 while playing:
@@ -267,11 +265,12 @@ while playing:
         plotting.initialise_plot(env, ax)
 
         plt.ion()
-        plt.show()
+        plt.show(block=False)
+        plt.pause(0.1)
     #####################
 
     if env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
-        if Observe_simulation: frames = 1 # change frames so that simulation runs instantly
+        if Observe_simulation == False: frames = 1 # change frames so that simulation runs instantly
         frame_start_time = time.perf_counter() # record the start time of the frame
 
         #####################
@@ -279,46 +278,56 @@ while playing:
         for bee in env.colonies[0].bees:
             match bee.state:
                 case "idle":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_idle):
-                        for j, probability in enumerate(bee_idle):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random() < probability:
+                                behaviours[i * 3 + j](bee, env)
+                                if bee.active == True:
+                                    choose_food_source(bee, env)
+                                    if bee.target != (0,0):
+                                        leave_hive(bee, env)
+                                    else:
+                                        if bee.experience == False:
+                                            bee.set_state("learning")
+                                        else: 
+                                            bee.set_state("teaching")
+
                                 break
                 case "teaching":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_teaching):
-                        for j, probability in enumerate(bee_teaching):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random() < probability:
+                                behaviours[i * 3 + j](bee, env)
                                 break
                 case "learning":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_learning):
-                        for j, probability in enumerate(bee_learning):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random() < probability:
+                                behaviours[i * 3 + j](bee, env)
                                 break
                 case "foraging":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_foraging):
-                        for j, probability in enumerate(bee_foraging):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random()< probability:
+                                behaviours[i * 3 + j](bee, env)
                                 break
                 case "travelling":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_travelling):
-                        for j, probability in enumerate(bee_travelling):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random() < probability:
+                                behaviours[i * 3 + j](bee, env)
                                 break
                 case "returning":
-                    random_number = random.random()
+                    
                     for i, row in enumerate(bee_returning):
-                        for j, probability in enumerate(bee_returning):
-                            if random_number < probability:
-                                behaviours[i](bee, env)
+                        for j, probability in enumerate(row):
+                            if random.random() < probability:
+                                behaviours[i * 3 + j](bee, env)
                                 break
 
         #####################

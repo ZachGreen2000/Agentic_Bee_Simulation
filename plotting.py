@@ -1,4 +1,3 @@
-
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -29,6 +28,9 @@ def initialise_plot(env, ax):
             s=100,
             label='Food Patches' if i == 0 else ""
         )
+
+    # In initialise_plot, store the scatter plot object
+    ax.bee_scatter = ax.scatter([], [], s=40, label='Bees')
 
     ax.legend()
     ax.set_title("Bee Foraging Simulation")
@@ -64,19 +66,17 @@ def update_plot(env, ax):
                 colour_map.get(bee.state, 'black')
             )
 
-    # Remove previous bee markers
-    for collection in list(ax.collections):
-        if collection.get_label() == 'Bees':
-            collection.remove()
-
     # Plot updated bee positions
-    ax.scatter(
-        bees_x,
-        bees_y,
-        c=bee_colors,
-        s=40,
-        label='Bees'
+    ax.bee_scatter.set_offsets(
+        np.column_stack((bees_x, bees_y))
+        if bees_x else np.empty((0, 2))
     )
 
-    ax.legend()
-    plt.draw()
+    ax.bee_scatter.set_color(bee_colors)
+
+    fig = ax.figure
+    fig.canvas.draw_idle()
+    plt.pause(0.001)
+
+
+
