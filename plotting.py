@@ -18,16 +18,22 @@ def initialise_plot(env, ax):
         )
 
     # Plot food patches
-    for i, food in enumerate(env.food_patches):
-        color = 'green' if food.active else 'red'
+    food_x = [food.x for food in env.food_patches]
+    food_y = [food.y for food in env.food_patches]
 
-        ax.scatter(
-            food.x, food.y,
-            color=color,
-            marker='^',
-            s=100,
-            label='Food Patches' if i == 0 else ""
-        )
+    food_colors = [
+        'green' if food.active else 'red'
+        for food in env.food_patches
+    ]
+
+    ax.food_scatter = ax.scatter(
+        food_x,
+        food_y,
+        color=food_colors,
+        marker='^',
+        s=100,
+        label='Food Patches'
+    )
 
     # In initialise_plot, store the scatter plot object
     ax.bee_scatter = ax.scatter([], [], s=40, label='Bees')
@@ -71,6 +77,14 @@ def update_plot(env, ax):
         np.column_stack((bees_x, bees_y))
         if bees_x else np.empty((0, 2))
     )
+
+    # Update food patch colours
+    food_colors = [
+        'green' if food.active else 'red'
+        for food in env.food_patches
+    ]
+
+    ax.food_scatter.set_color(food_colors)
 
     ax.bee_scatter.set_color(bee_colors)
 
