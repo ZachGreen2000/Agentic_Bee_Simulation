@@ -44,7 +44,7 @@ class Bee:
         self.memory[food_patch.patch_id] = (food_patch.x, food_patch.y, "found") # found indicates that the bee is teaching this food source to other bees in the colony as it has been found by them.
 
     def discourage(self, x):
-        self.bee_discouragement -= x
+        self.bee_discouragement += x
         global negative_reinforcement_count
         negative_reinforcement_count += 1
 
@@ -93,11 +93,11 @@ class Food:
 
 # for setting environment state and initialising colonies and food patches
 class Environment:
-    def __init__(self, num_colonies, num_food_patches):
+    def __init__(self, num_colonies, num_food_patches, food_active_min=0, food_active_max=0, food_down_min=0, food_down_max=0):
         self.num_colonies = num_colonies
         self.num_food_patches = num_food_patches
         self.colonies = [Colony(n_bees=100, x=random.randint(0, 100), y=random.randint(0, 100)) for _ in range(num_colonies)]
-        self.food_patches = [Food(patch_id=i, x=random.randint(0, 100), y=random.randint(0, 100), quantity=random.randint(10, 100), active_time=random.randint(food_active_min, food_active_max), down_time=random.randint(food_down_min, food_down_Max)) for i in range(num_food_patches)]
+        self.food_patches = [Food(patch_id=i, x=random.randint(0, 100), y=random.randint(0, 100), quantity=random.randint(10, 100), active_time=random.randint(food_active_min, food_active_max), down_time=random.randint(food_down_min, food_down_max)) for i in range(num_food_patches)]
 
         self.time = 0
 
@@ -190,17 +190,19 @@ def choose_food_source(bee, env):
     global Private_choice_count
     global Social_choice_count
     bee.target = None
-    actual_private_prob = prob_use_private_info - bee.bee_discouragement # this takes into account the bees experience finding non-blooming food sources from its own private information
+    actual_private_prob = max(0, min(1, prob_use_private_info - bee.bee_discouragement)) # this takes into account the bees experience finding non-blooming food sources from its own private information
     if bee.active == True and random.random() < actual_private_prob:
         bee_targets = [x for x in bee.memory.values() if x[2] == "found"] # Select only the food sources that the bee has found themselves
-        Private_choice_count += 1
+        
         if bee_targets:
+            Private_choice_count += 1
             bee_target = random.choice(bee_targets)[:2] 
             bee.set_target((bee_target[0], bee_target[1]))
     else:
         bee_targets = [x for x in bee.memory.values() if x[2] == "learnt"] # Select only the food sources that are being learned by other bees
-        Social_choice_count += 1
+        
         if bee_targets:
+            Social_choice_count += 1
             bee_target = random.choice(bee_targets)[:2]
             bee.set_target((bee_target[0], bee_target[1]))
 
@@ -285,23 +287,18 @@ def select_behaviour(bee, matrix, env):
 # Change these variables to adjust environment stability to investigate how this affects bees using private verses social information for food sources
 
 # Variable to set simulation to observable or skip to results
-Observe_simulation = True
+Observe_simulation = False
 
 # variables to control simulation runtime
 playing = True
 frames = 20
-frame_duration = 1 / frames
+if Observe_simulation:
+    frame_duration = 1 / frames
+else:
+    frame_duration = 0
 playtime = 1000
 first_run = True
-
-# variables to control environment stability
-food_active_min = 50
-food_active_max = 200
-
-food_down_min = 50
-food_down_Max = 100
-
-food_patch_amount = 10
+runs_per_sim = 10 # if wanting to do multiple runs it is recommended to turn observation off
 
 # variables for bees
 bee_motivation_threshold = 0.5
@@ -312,6 +309,7 @@ num_colonies = 1
 # Bees
 Private_choice_count = 0
 Social_choice_count = 0
+
 bees_foraging = []
 bees_dancing = []
 bees_learning = []
@@ -325,14 +323,14 @@ negative_reinforcement_count = 0
 food_sources_active = 0
 food_sources_deactive = 0
 
-##########################
 #########################################
 
-# setup for plotting
-fig = plt.figure(figsize=(15, 8))
-ax = fig.add_subplot(121)
-counter_ax, counter_texts = initialise_counters(fig)
-plt.tight_layout()
+if Observe_simulation:
+    # setup for plotting
+    fig = plt.figure(figsize=(15, 8))
+    ax = fig.add_subplot(121)
+    counter_ax, counter_texts = initialise_counters(fig)
+    plt.tight_layout()
 
 # Matricies of weights for each behaviour based on the bees current state
 # order of functions
@@ -349,26 +347,102 @@ bee_travelling = np.array([[0, 0, 0],[0, 1, 0],[0, 0, 0]]) # bee is on way to ch
 
 bee_returning = np.array([[0.7, 0.1, 0],[0, 0, 0],[0, 0, 0.2]]) # bee is returning from food source 
 
-## Simulation Loop
-while playing:
-    #####################
-    if first_run == True:
-        env = Environment(num_colonies=num_colonies, num_food_patches=food_patch_amount) # initialise environment
-        for bee in env.colonies[0].bees:
-            if bee.experience == True:
-                food_memory = random.choice(env.food_patches)
-                # assign random food patch to the memory of experienced bees
-                bee.memory[food_memory.patch_id] = (food_memory.x, food_memory.y, "found")
+########################
+# variables to control environment stability
+# HIGH ENVIRONMENTAL STABILITY
+high_food_active_min = 200
+high_food_active_max = 400
+
+high_food_down_min = 10
+high_food_down_max = 50
+
+high_food_patch_amount = 15
+
+
+# MEDIUM ENVIRONMENTAL STABILITY
+medium_food_active_min = 50
+medium_food_active_max = 200
+
+medium_food_down_min = 50
+medium_food_down_max = 100
+
+medium_food_patch_amount = 10
+
+
+# LOW ENVIRONMENTAL STABILITY
+low_food_active_min = 10
+low_food_active_max = 50
+
+low_food_down_min = 200
+low_food_down_max = 400
+
+low_food_patch_amount = 5
+
+food_stabilities = ["high", "medium", "low"]
+#########################
+
+###############################
+# Store combined results for each environmental stability
+stability_results = {
+    "high": {"private": 0, "social": 0},
+    "medium": {"private": 0, "social": 0},
+    "low": {"private": 0, "social": 0}
+}
+
+def run_simulation(stability):
+
+    global Private_choice_count
+    global Social_choice_count
+    global negative_reinforcement_count
+    global food_sources_active
+    global food_sources_deactive
+
+    # Reset counters at the start of EVERY simulation run
+    Private_choice_count = 0
+    Social_choice_count = 0
+    negative_reinforcement_count = 0
+    food_sources_active = 0
+    food_sources_deactive = 0
+
+    match stability:
+        case "high":
+            food_patch_amount = high_food_patch_amount
+            food_active_min = high_food_active_min
+            food_active_max = high_food_active_max
+            food_down_min = high_food_down_min
+            food_down_max = high_food_down_max
+        case "medium":
+            food_patch_amount = medium_food_patch_amount
+            food_active_min = medium_food_active_min
+            food_active_max = medium_food_active_max
+            food_down_min = medium_food_down_min
+            food_down_max = medium_food_down_max
+        case "low":
+            food_patch_amount = low_food_patch_amount
+            food_active_min = low_food_active_min
+            food_active_max = low_food_active_max
+            food_down_min = low_food_down_min
+            food_down_max = low_food_down_max
+    ## Simulation Loop
+        #####################
+    env = Environment(num_colonies=num_colonies, num_food_patches=food_patch_amount, food_active_min=food_active_min, food_active_max=food_active_max, food_down_min=food_down_min, food_down_max=food_down_max) # initialise environment
+    for bee in env.colonies[0].bees:
+        if bee.experience == True:
+            food_memory = random.choice(env.food_patches)
+            # assign random food patch to the memory of experienced bees
+            bee.memory[food_memory.patch_id] = (food_memory.x, food_memory.y, "found")
+
+    if Observe_simulation:
         # Initialise static environment
         plotting.initialise_plot(env, ax)
-
         plt.ion()
         plt.show(block=False)
         plt.pause(0.1)
     #####################
 
-    if env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
-        if Observe_simulation == False: frames = 1 # change frames so that simulation runs instantly
+    while env.time < playtime: # while the environment living time is less than playtime the simulation will continue to run
+        if Observe_simulation == False: 
+            frames = 1 # change frames so that simulation runs instantly
         frame_start_time = time.perf_counter() # record the start time of the frame
 
         #####################
@@ -454,26 +528,128 @@ while playing:
         #####################
 
         update_environment(env) # update the environment at each time step
-        plotting.update_plot(env, ax) # update the plot with the current state of the environment and bees
-        plotting.update_counters(
-            counter_texts,
-            Private_choice_count,
-            Social_choice_count,
-            bees_foraging,
-            bees_dancing,
-            bees_learning,
-            bees_idle,
-            bees_returning,
-            bees_travelling,
-            negative_reinforcement_count,
-            food_sources_active,
-            food_sources_deactive
+        if Observe_simulation:
+            plotting.update_plot(env, ax) # update the plot with the current state of the environment and bees
+            plotting.update_counters(
+                counter_texts,
+                Private_choice_count,
+                Social_choice_count,
+                bees_foraging,
+                bees_dancing,
+                bees_learning,
+                bees_idle,
+                bees_returning,
+                bees_travelling,
+                negative_reinforcement_count,
+                food_sources_active,
+                food_sources_deactive
+            )
+
+        if Observe_simulation:
+            elapsed_time = time.perf_counter() - frame_start_time # calculate the elapsed time for the frame
+            sleep_time = frame_duration - elapsed_time # calculate the remaining time
+            if sleep_time > 0:
+                time.sleep(sleep_time)
+
+    # Return results from this individual simulation run
+    return Private_choice_count, Social_choice_count
+#######################################
+
+#####################################
+## this section calls the main simulation and iterates through the different environment stabilities while also ensuring each stability is simulated more than once
+for stable in food_stabilities:
+    for run in range(runs_per_sim):
+        private, social = run_simulation(stable)
+
+        # Add this run's results to the stability totals
+        stability_results[stable]["private"] += private
+        stability_results[stable]["social"] += social
+
+####################################
+# This section is the plot the final data on a combined graph
+plt.ioff()
+
+stabilities = ["High", "Medium", "Low"]
+
+private_counts = [
+    stability_results["high"]["private"],
+    stability_results["medium"]["private"],
+    stability_results["low"]["private"]
+]
+
+social_counts = [
+    stability_results["high"]["social"],
+    stability_results["medium"]["social"],
+    stability_results["low"]["social"]
+]
+
+# Calculate percentages for each stability
+percentages_private = []
+percentages_social = []
+
+for private, social in zip(private_counts, social_counts):
+
+    total = private + social
+
+    if total > 0:
+        percentages_private.append((private / total) * 100)
+        percentages_social.append((social / total) * 100)
+    else:
+        percentages_private.append(0)
+        percentages_social.append(0)
+
+# Create grouped bar chart
+x = np.arange(len(stabilities))
+width = 0.35
+
+fig_results, ax_results = plt.subplots(figsize=(10, 7))
+
+bars_private = ax_results.bar(
+    x - width/2,
+    private_counts,
+    width,
+    label="Private Choices"
+)
+
+bars_social = ax_results.bar(
+    x + width/2,
+    social_counts,
+    width,
+    label="Social Choices"
+)
+
+# Add count and percentage labels
+for bars, percentages in [
+    (bars_private, percentages_private),
+    (bars_social, percentages_social)
+]:
+
+    for bar, percentage in zip(bars, percentages):
+
+        ax_results.text(
+            bar.get_x() + bar.get_width()/2,
+            bar.get_height(),
+            f"{int(bar.get_height())}\n({percentage:.1f}%)",
+            ha="center",
+            va="bottom"
         )
 
-        elapsed_time = time.perf_counter() - frame_start_time # calculate the elapsed time for the frame
-        sleep_time = frame_duration - elapsed_time # calculate the remaining time
-        if sleep_time > 0:
-            time.sleep(sleep_time)
-    else:
-        playing = False
-    first_run = False
+# Chart formatting
+ax_results.set_title(
+    "Bee Information Source Choices Across Environmental Stabilities"
+)
+
+ax_results.set_ylabel("Total Number of Choices (10 Runs)")
+ax_results.set_xlabel("Environmental Stability")
+
+ax_results.set_xticks(x)
+ax_results.set_xticklabels(stabilities)
+
+ax_results.legend()
+
+max_count = max(private_counts + social_counts)
+
+ax_results.set_ylim(0, max_count * 1.2 if max_count > 0 else 1)
+
+plt.tight_layout()
+plt.show()
