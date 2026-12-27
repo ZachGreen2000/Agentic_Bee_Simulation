@@ -90,7 +90,110 @@ def update_plot(env, ax):
 
     fig = ax.figure
     fig.canvas.draw_idle()
+    
+
+# counters plotting
+def initialise_counters(fig):
+
+    counter_ax = fig.add_subplot(122)
+
+    counter_ax.axis('off')
+    counter_ax.set_title(
+        "Simulation Statistics",
+        fontsize=16,
+        fontweight='bold',
+        pad=20
+    )
+
+    # Counter positions and labels
+    counter_labels = [
+        ("Private Choices", 0.90),
+        ("Social Choices", 0.82),
+
+        ("Bees Foraging", 0.68),
+        ("Bees Dancing", 0.60),
+        ("Bees Learning", 0.52),
+        ("Bees Idle", 0.44),
+        ("Bees Travelling", 0.36),
+        ("Bees Returning", 0.28),
+
+        ("Negative Reinforcement", 0.18),
+
+        ("Active Food Sources", 0.08),
+        ("Inactive Food Sources", 0.02)
+    ]
+
+    counter_texts = {}
+
+    for label, y_position in counter_labels:
+
+        counter_ax.text(
+            0.05,
+            y_position,
+            f"{label}:",
+            fontsize=12,
+            fontweight='bold',
+            transform=counter_ax.transAxes,
+            verticalalignment='center'
+        )
+
+        counter_texts[label] = counter_ax.text(
+            0.95,
+            y_position,
+            "0",
+            fontsize=12,
+            color='blue',
+            fontweight='bold',
+            horizontalalignment='right',
+            transform=counter_ax.transAxes,
+            verticalalignment='center'
+        )
+
+    return counter_ax, counter_texts
+
+def update_counters(
+    counter_texts,
+    Private_choice_count,
+    Social_choice_count,
+    bees_foraging,
+    bees_dancing,
+    bees_learning,
+    bees_idle,
+    bees_returning,
+    bees_travelling,
+    negative_reinforcement_count,
+    food_sources_active,
+    food_sources_deactive
+):
+
+    # Collect current values
+    counter_values = {
+        "Private Choices": Private_choice_count,
+        "Social Choices": Social_choice_count,
+
+        "Bees Foraging": len(bees_foraging),
+        "Bees Dancing": len(bees_dancing),
+        "Bees Learning": len(bees_learning),
+        "Bees Idle": len(bees_idle),
+        "Bees Returning": len(bees_returning),
+        "Bees Travelling": len(bees_travelling),
+
+        "Negative Reinforcement": negative_reinforcement_count,
+
+        "Active Food Sources": food_sources_active,
+        "Inactive Food Sources": food_sources_deactive
+    }
+
+    # Update displayed numbers
+    for label, value in counter_values.items():
+
+        counter_texts[label].set_text(str(value))
+
+    # Refresh figure
+    if counter_texts:
+        first_text = next(iter(counter_texts.values()))
+        first_text.figure.canvas.draw_idle()
+
+    fig = next(iter(counter_texts.values())).figure
+    fig.canvas.draw_idle()
     plt.pause(0.001)
-
-
-

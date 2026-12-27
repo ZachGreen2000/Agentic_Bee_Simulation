@@ -1,6 +1,7 @@
 import random
 import time
 import plotting
+from plotting import (initialise_plot, update_plot, initialise_counters, update_counters)
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -21,6 +22,7 @@ class Bee:
         self.target = None
         self.current_location = colony_location
         self.state = "idle" 
+        self.last_state = ""
         self.dance_time = 10
         self.bee_dance_counter = 0
         self.recent_food_patch = None # for storing the most recent food patch to then pass onto other bees
@@ -43,6 +45,8 @@ class Bee:
 
     def discourage(self, x):
         self.bee_discouragement -= x
+        global negative_reinforcement_count
+        negative_reinforcement_count += 1
 
 # for creating the colony
 class Colony:
@@ -67,10 +71,14 @@ class Food:
         self.down_time = down_time
 
     def update(self):
+        global food_sources_active
+        global food_sources_deactive
         if self.active:
             if self.active_counter >= self.active_time:
                 self.active = False
                 self.down_counter = 0
+                food_sources_deactive += 1
+                food_sources_active -= 1
             else:
                 self.active_counter += 1
         else:
@@ -78,6 +86,8 @@ class Food:
                 self.active = True
                 self.active_counter = 0
                 self.down_counter = 0
+                food_sources_active += 1
+                food_sources_deactive -= 1
             else:
                 self.down_counter += 1
 
@@ -93,8 +103,39 @@ class Environment:
 
     def update(self):
         self.time += 1
+
         for food_patch in self.food_patches:
             food_patch.update()
+
+        # Reset bee state lists each simulation tick
+        bees_idle.clear()
+        bees_foraging.clear()
+        bees_dancing.clear()
+        bees_learning.clear()
+        bees_returning.clear()
+        bees_travelling.clear()
+
+        # Rebuild lists based on each bee's current state
+        for col in self.colonies:
+            for bee in col.bees:
+
+                if bee.state == "idle":
+                    bees_idle.append(bee)
+
+                elif bee.state == "foraging":
+                    bees_foraging.append(bee)
+
+                elif bee.state == "teaching":
+                    bees_dancing.append(bee)
+
+                elif bee.state == "learning":
+                    bees_learning.append(bee)
+
+                elif bee.state == "travelling":
+                    bees_travelling.append(bee)
+
+                elif bee.state == "returning":
+                    bees_returning.append(bee)
 
 #############################
 # Probabilities
@@ -146,15 +187,19 @@ def reactivate_bee(bee, env):
     return bee
 
 def choose_food_source(bee, env):
+    global Private_choice_count
+    global Social_choice_count
     bee.target = None
     actual_private_prob = prob_use_private_info - bee.bee_discouragement # this takes into account the bees experience finding non-blooming food sources from its own private information
     if bee.active == True and random.random() < actual_private_prob:
-        bee_targets = [x for x in bee.memory.values() if x[2] == "found"] # Select only the food sources that are being taught by other bees
+        bee_targets = [x for x in bee.memory.values() if x[2] == "found"] # Select only the food sources that the bee has found themselves
+        Private_choice_count += 1
         if bee_targets:
             bee_target = random.choice(bee_targets)[:2] 
             bee.set_target((bee_target[0], bee_target[1]))
     else:
         bee_targets = [x for x in bee.memory.values() if x[2] == "learnt"] # Select only the food sources that are being learned by other bees
+        Social_choice_count += 1
         if bee_targets:
             bee_target = random.choice(bee_targets)[:2]
             bee.set_target((bee_target[0], bee_target[1]))
@@ -174,10 +219,8 @@ def forage(bee, env):
                 is_current_found = True
     if bee.current_location == (food_patch.x, food_patch.y): # check if the bee is not at the correct location to prevent instant foraging. 
         if bee.active and food_patch.active and random.random() < prob_forage:
-            if food_patch.quantity > 0:
-                food_patch.quantity -= 1
-                bee.food_collected += 1
-                bee.update_foraged_patch(food_patch) # update the bee's recent food patch to the current food patch it is foraging from
+            bee.food_collected += 1
+            bee.update_foraged_patch(food_patch) # update the bee's recent food patch to the current food patch it is foraging from
         elif food_patch.active == False and is_current_found:
             bee.discourage(0.1) # discourages the bee if it found the food patch was no longer viable when using its own private information
         bee.set_state("foraging") # set the state of the bee to foraging
@@ -205,6 +248,7 @@ def stop_foraging(bee, env):
 
 # bees will go idle when their motivation falls below the threshold to simulate fatigue
 def idle(bee, env):
+    if bee.current_location != bee.colony_location: return
     if bee.motivation < bee_motivation_threshold:
         bee.active = False
         bee.set_state("idle")
@@ -263,10 +307,32 @@ food_patch_amount = 10
 bee_motivation_threshold = 0.5
 num_colonies = 1
 
+##########################
+# This section is for variables that store data to for each investigation in the simmulation. Such as bee choosing social vs private information
+# Bees
+Private_choice_count = 0
+Social_choice_count = 0
+bees_foraging = []
+bees_dancing = []
+bees_learning = []
+bees_idle = []
+bees_travelling = []
+bees_returning = []
+
+negative_reinforcement_count = 0
+
+# Environment
+food_sources_active = 0
+food_sources_deactive = 0
+
+##########################
 #########################################
 
 # setup for plotting
-fig, ax = plt.subplots()
+fig = plt.figure(figsize=(15, 8))
+ax = fig.add_subplot(121)
+counter_ax, counter_texts = initialise_counters(fig)
+plt.tight_layout()
 
 # Matricies of weights for each behaviour based on the bees current state
 # order of functions
@@ -389,6 +455,20 @@ while playing:
 
         update_environment(env) # update the environment at each time step
         plotting.update_plot(env, ax) # update the plot with the current state of the environment and bees
+        plotting.update_counters(
+            counter_texts,
+            Private_choice_count,
+            Social_choice_count,
+            bees_foraging,
+            bees_dancing,
+            bees_learning,
+            bees_idle,
+            bees_returning,
+            bees_travelling,
+            negative_reinforcement_count,
+            food_sources_active,
+            food_sources_deactive
+        )
 
         elapsed_time = time.perf_counter() - frame_start_time # calculate the elapsed time for the frame
         sleep_time = frame_duration - elapsed_time # calculate the remaining time
